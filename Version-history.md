@@ -4,6 +4,56 @@ The 4.x line. For 3.x and earlier, see the Python project's own
 [version history](https://github.com/monikapurpl3/breeze-core/wiki/Version-history) —
 everything published for it stays where it is and keeps installing.
 
+## 4.2.0
+
+Timers switch a unit **on** as well as off: "on in 3 days at 07:30", beside
+"off in 45 minutes". And the web panel sets both at last; until now only the
+app could. On Windows, a new installer that keeps itself up to date.
+
+**What changed**
+
+- **A scheduled start.** `POST /api/timers` takes `{"days": 3, "at": "07:30"}`:
+  on, on the server's date plus `days`, at that time on the server's clock, up
+  to 30 days ahead. It only switches the unit on, in the mode and at the
+  temperature it last had. A time already gone today is refused, and says so.
+  Advertised as the `timer_at` feature. See [Timers](Timers).
+- **One of each per unit.** A new start replaces the unit's start, a new sleep
+  timer its sleep timer, and neither touches the other. Every timer says which
+  it is in `kind`.
+- **`GET /api/timers` lists only sleep timers** unless it asks for
+  `?kind=all`. An app from before this would have shown a start three days out
+  as "switching off in 53 h".
+- **A start the server was down for is dropped, not fired late.** More than 15
+  minutes past its moment, it is removed with a line in the log, so "on at
+  07:30" does not become "on at 14:00" in an empty house. A late sleep timer
+  still fires, as before.
+- **The web panel**: a timer button on every unit card, a dialog with both
+  halves, and a chip for each pending timer with its own cancel.
+- **The Breeze app, 2.3.0**, has the start in its timer sheet.
+- `timers.json` from 4.1 reads and writes unchanged. Only a start is stored
+  with a `kind`.
+- **The Windows installer asks Simple or Advanced**, and on an upgrade whether
+  to keep the settings or review them. It **downloads NSSM** during setup,
+  checked against pinned hashes, instead of carrying it — antivirus products
+  flag installers that embed NSSM — so an offline machine needs the zip put
+  beside it. And it **checks for updates** (WinGUp, LGPL-3.0), trusting only
+  HTTPS to aspic; there is a Check for updates shortcut, and a check at sign-in
+  that can be turned off. See [Installing on Windows](Installing-on-Windows).
+- **The OPNsense plugin survives a reboot.** Up to 4.1.1 it ran until the
+  firewall rebooted and then could not start, twice over: it wrote its enable
+  setting to `/usr/local/etc/rc.conf.d`, which OPNsense's boot does not read,
+  and its service account was uid 8420 — and OPNsense deletes every account
+  from 2000 up that it does not manage, at each boot. The setting is in
+  `/etc/rc.conf.d` now and the account is 1842, moved over on upgrade; tested
+  by rebooting. Upgrade with `pkg add -f` — plain `pkg add` refuses while any
+  version is installed.
+- **The OPNsense plugin** also installs on 26.7 as well as 26.1, its Save
+  saves, the service survives an upgrade, and it has Units, Devices and
+  environment tabs. These went out on 26 September as a republished 4.1.1
+  plugin; 4.2.0 is the first release that carries them. See
+  [Installing on OPNsense](Installing-on-OPNsense).
+- aspic's project page lists every package tree, with its key and downloads.
+
 ## 4.1.1
 
 The air conditioner's refusals are visible. A unit that ignores part of a
