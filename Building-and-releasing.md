@@ -93,9 +93,10 @@ agree:
 | RSA-4096 | xbps | all `xbps-rindex` signs with |
 | ECDSA P-256 | OpenWrt apk (25.12+) | what OpenWrt itself signs its apk indexes with; apk-tools 3 reads neither GPG nor usign |
 
-FreeBSD and OpenBSD are signed **on their own machines** — `pkg repo` and
-`signify` respectively — and those keys are shredded (`rm -P`) after use rather
-than left on a VM.
+FreeBSD and OpenBSD are signed **here too**, from the release after 4.3.2: FreeBSD's `pkg repo`
+and `signify` run in the `bc-bsdpkg` container (`packaging/bsd/`), the keys
+streamed into it per run. Until 4.3.2 they were signed on each BSD's own VM, and
+the keys went there to be used and shredded.
 
 `packaging/repo/portage-git/` needs backing up for the same reason as the keys,
 for a different one: it holds the Gentoo overlay's git history. Regenerating it
@@ -105,9 +106,13 @@ fail with unrelated histories for everyone who had already added the overlay.
 ## Verification is the point
 
 `verify-repo.sh` installs from the built tree in clean containers of each
-distribution — Debian 12, Termux, AlmaLinux 9, AlmaLinux 8, Arch, Alpine, Void,
-Gentoo, and OpenWrt 24.10 (opkg) and 25.12 (apk), the latter two on x86_64 and on
-both MIPS endiannesses under QEMU (`packaging/mips/prepare-qemu.sh` first) — served over HTTP by an nginx container, because that is the only way
+distribution — Debian 12 (amd64, i386 and armhf), Debian loong64, Termux,
+AlmaLinux 9, AlmaLinux 8, openEuler (LoongArch), Arch, Alpine (x86_64, x86 and
+armhf), Adélie (big-endian ppc64), Void (x86_64, i686, armv6l glibc and musl),
+Gentoo, and OpenWrt 24.10 (opkg) and 25.12 (apk), the latter two on x86_64,
+32-bit x86 and both MIPS endiannesses — the foreign ones under QEMU
+(`packaging/mips/prepare-qemu.sh` and `packaging/cross/install-qemu-binfmt.sh
+ppc64 loongarch64` first) — served over HTTP by an nginx container, because that is the only way
 to exercise the URL layout and the index fetch as a real client does.
 
 **Both directions, every time.** Every one of those clients will happily
@@ -190,6 +195,7 @@ powershell -File packaging/windows/build-installer.ps1 -OutDir packaging/out/win
 
 # 4. publish
 ./packaging/repo/assemble-release.sh      # the GitHub assets, from the signed tree
+sed "s/@VER@/4.3.2/g" packaging/release-assets-table.md >> NOTES.md   # "which file do I need?"
 gh release create v4.3.2 --notes-file NOTES.md packaging/out/release/*
 ./packaging/container/build-images.sh --push
 ./site/publish.sh --tree packaging/out/aspic
@@ -203,6 +209,30 @@ not exist is a small lie that costs someone an afternoon later.
 
 `build-installer.ps1` needs `-OutDir packaging/out/windows` or it leaves the
 `.exe` next to its own script and the repository builder publishes nothing.
+
+## Adding architectures to a release
+
+New architectures with **no change to the code** are not a new version: they
+are added to the release whose code they are, and nothing already published
+changes by a byte. 4.3.2 got five that way on 13 October 2026.
+
+1. Confirm the code is the tag's: `git diff --quiet v<ver> -- crates static
+   Cargo.toml Cargo.lock`.
+2. Build only the new binaries, naming the tag's commit:
+   `BREEZE_COMMIT=<tag commit> ./packaging/build-binaries.sh <labels>` (and
+   `build-mips.sh` likewise). The scripts refuse if the code differs from it.
+3. Start `packaging/out` from that release's archived outputs, add the new
+   packages, and check every archived file is still byte-identical.
+4. A package whose *contents* change for an existing architecture gets a new
+   package revision rather than replacing the published file: 4.3.2's armhf
+   .deb became `4.3.2-2` (`BC_RELEASE=2`) when it took the armv6 binary, and
+   the Gentoo ebuild `-r1` (`BC_PORTAGE_REVISION=1`).
+5. Build the tree with `BC_PUBLISHED=packaging/out/archive-<ver>/aspic`, which
+   reuses every already-signed rpm, Arch `.sig` and `.dsc` instead of signing
+   it afresh (a new signature has a new timestamp, so new bytes). Only new
+   files are signed, and indexes cover both.
+6. Verify, then upload only the new assets to the existing GitHub release and
+   add a dated section to its notes.
 
 ## Publishing
 
